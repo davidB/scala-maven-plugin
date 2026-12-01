@@ -90,7 +90,16 @@ public abstract class ScalaMojoSupport extends AbstractMojo {
   /** Jvm Arguments. */
   @Parameter protected String[] jvmArgs;
 
-  /** compiler additional arguments */
+  /**
+   * compiler additional arguments.
+   *
+   * <p>Unless these arguments already set the bytecode version ({@code -release}, {@code -target},
+   * {@code -java-output-version}, {@code -Xunchecked-java-output-version}...), the plugin derives
+   * one from {@code maven.compiler.release} / {@code maven.compiler.target}. Note that {@code
+   * -release} restricts the available JDK API to the given version, hiding internal packages such
+   * as {@code sun.*}: pass {@code -target:N} (Scala 2) or {@code -Xunchecked-java-output-version N}
+   * (Scala 3) to only set the bytecode version.
+   */
   @Parameter protected String[] args;
 
   /**
@@ -683,9 +692,44 @@ public abstract class ScalaMojoSupport extends AbstractMojo {
       Collections.addAll(options, StringUtils.split(addScalacArgs, "|"));
     }
     options.addAll(getCompilerPluginOptions());
-    options.addAll(computeBytecodeVersionOptions(target, release, findScalaVersion()));
+    if (containsBytecodeVersionOption(options)) {
+      getLog()
+          .debug(
+              "scalac arguments already define the bytecode version, not deriving one from"
+                  + " maven.compiler.release/maven.compiler.target");
+    } else {
+      options.addAll(computeBytecodeVersionOptions(target, release, findScalaVersion()));
+    }
 
     return options;
+  }
+
+  private static final Set<String> BYTECODE_VERSION_OPTIONS =
+      new HashSet<>(
+          Arrays.asList(
+              "-release",
+              "-target",
+              "-java-output-version",
+              "-Xtarget",
+              "-Xunchecked-java-output-version"));
+
+  /**
+   * Whether the user-provided scalac options already set the target bytecode version, in which case
+   * the plugin must not add its own (see issue #722).
+   */
+  // visible for tests
+  static boolean containsBytecodeVersionOption(List<String> options) {
+    for (String option : options) {
+      String name = option.startsWith("--") ? option.substring(1) : option;
+      int colon = name.indexOf(':');
+      if (colon > 0) {
+        name = name.substring(0, colon);
+      }
+      if (BYTECODE_VERSION_OPTIONS.contains(name)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   protected List<String> getJavacOptions() {

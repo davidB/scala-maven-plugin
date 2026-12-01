@@ -130,6 +130,10 @@ public class ScalaMojoSupportTest {
       this.scalaVersion = v;
     }
 
+    public void setArgs(final String... args) {
+      this.args = args;
+    }
+
     @Override
     protected void doExecute() throws Exception {}
   }
@@ -184,6 +188,52 @@ public class ScalaMojoSupportTest {
     assertNotNull(opts);
     assertTrue(opts.contains("-release"));
     assertTrue(opts.contains("42"));
+  }
+
+  @Test
+  public void should_detect_user_provided_bytecode_version_options() {
+    for (String option :
+        asList(
+            "-release",
+            "--release",
+            "-release:11",
+            "-target:11",
+            "-target:jvm-1.8",
+            "--target:11",
+            "-java-output-version",
+            "-java-output-version:17",
+            "-Xtarget:17",
+            "-Xunchecked-java-output-version")) {
+      assertTrue(
+          option,
+          ScalaMojoSupport.containsBytecodeVersionOption(asList("-deprecation", option, "11")));
+    }
+    assertFalse(
+        ScalaMojoSupport.containsBytecodeVersionOption(
+            asList("-deprecation", "-feature", "-Xplugin:/some/plugin.jar", "-Wconf:any:e")));
+  }
+
+  @Test
+  public void scala2_13_should_not_add_release_when_user_sets_target() throws Exception {
+    // issue #722
+    mojoWithRelease.setScalaVersion("2.13.0");
+    mojoWithRelease.setArgs("-deprecation", "-target:11");
+    assertEquals(asList("-deprecation", "-target:11"), mojoWithRelease.getScalacOptions());
+  }
+
+  @Test
+  public void scala2_13_should_not_add_release_when_user_sets_release() throws Exception {
+    mojoWithRelease.setScalaVersion("2.13.0");
+    mojoWithRelease.setArgs("-release", "17");
+    assertEquals(asList("-release", "17"), mojoWithRelease.getScalacOptions());
+  }
+
+  @Test
+  public void scala3_should_not_add_java_output_version_when_user_sets_one() throws Exception {
+    mojoWithRelease.setScalaVersion("3.3.0");
+    mojoWithRelease.setArgs("-Xunchecked-java-output-version", "11");
+    assertEquals(
+        asList("-Xunchecked-java-output-version", "11"), mojoWithRelease.getScalacOptions());
   }
 
   @Test
