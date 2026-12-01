@@ -44,14 +44,13 @@ public final class ScalaInstances {
 
   private static URL[] toUrls(Collection<File> files) {
     return files.stream()
-        .map(
-            x -> {
-              try {
-                return x.toURI().toURL();
-              } catch (MalformedURLException e) {
-                throw new RuntimeException("failed to convert into url " + x, e);
-              }
-            })
+        .map(x -> {
+          try {
+            return x.toURI().toURL();
+          } catch (MalformedURLException e) {
+            throw new RuntimeException("failed to convert into url " + x, e);
+          }
+        })
         .toArray(URL[]::new);
   }
 }
