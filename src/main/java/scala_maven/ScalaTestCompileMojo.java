@@ -42,6 +42,44 @@ public class ScalaTestCompileMojo extends ScalaCompilerSupport {
   @Parameter(defaultValue = "${project.build.testSourceDirectory}/../scala")
   private File testSourceDir;
 
+  /**
+   * The --release argument for the Java compiler and scalac when compiling tests, overriding {@code
+   * release}. When not set here, defaults to the value maven-compiler-plugin's testCompile uses:
+   * its {@code testRelease} configuration, else the {@code maven.compiler.testRelease} property.
+   */
+  @Parameter(property = "maven.compiler.testRelease")
+  private String testRelease;
+
+  /**
+   * The -source argument for the Java compiler when compiling tests, overriding {@code source}.
+   * When not set here, defaults to the value maven-compiler-plugin's testCompile uses: its {@code
+   * testSource} configuration, else the {@code maven.compiler.testSource} property.
+   */
+  @Parameter(property = "maven.compiler.testSource")
+  private String testSource;
+
+  /**
+   * The -target argument for the Java compiler and scalac when compiling tests, overriding {@code
+   * target}. When not set here, defaults to the value maven-compiler-plugin's testCompile uses: its
+   * {@code testTarget} configuration, else the {@code maven.compiler.testTarget} property.
+   */
+  @Parameter(property = "maven.compiler.testTarget")
+  private String testTarget;
+
+  @Override
+  protected String mavenCompilerPluginGoal() {
+    return "testCompile";
+  }
+
+  @Override
+  protected JavaVersionOptions explicitJavaVersionOptions() {
+    return new JavaVersionOptions(
+            explicitValue(testRelease, "testRelease"),
+            explicitValue(testSource, "testSource"),
+            explicitValue(testTarget, "testTarget"))
+        .orElse(super.explicitJavaVersionOptions());
+  }
+
   @Override
   public void execute() throws MojoExecutionException, MojoFailureException {
     if (skip) {
