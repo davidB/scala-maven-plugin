@@ -155,9 +155,8 @@ public final class CompilerBridgeFactory {
             resolver
                 .getJarAndDependencies(SBT_GROUP_ID, bridgeArtifactId, zincVersion, "sources")
                 .stream()
-                .filter(
-                    artifact ->
-                        artifact.getScope() != null && !artifact.getScope().equals("provided"))
+                .filter(artifact ->
+                    artifact.getScope() != null && !artifact.getScope().equals("provided"))
                 .map(Artifact::getFile)
                 .map(File::toPath)
                 .collect(Collectors.toSet());
@@ -258,15 +257,14 @@ public final class CompilerBridgeFactory {
     int rootDirLength = rootDir.toString().length();
     Stream<Tuple2<File, String>> stream =
         paths.stream()
-            .map(
-                path -> {
-                  String zipPath =
-                      path.toString().substring(rootDirLength + 1).replace(File.separator, "/");
-                  if (Files.isDirectory(path)) {
-                    zipPath = zipPath + "/";
-                  }
-                  return new Tuple2<>(path.toFile(), zipPath);
-                });
+            .map(path -> {
+              String zipPath =
+                  path.toString().substring(rootDirLength + 1).replace(File.separator, "/");
+              if (Files.isDirectory(path)) {
+                zipPath = zipPath + "/";
+              }
+              return new Tuple2<>(path.toFile(), zipPath);
+            });
     return stream.collect(Collectors.toList());
   }
 }

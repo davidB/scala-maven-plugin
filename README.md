@@ -17,7 +17,7 @@ The **scala-maven-plugin** (previously maven-scala-plugin) is used for compiling
 
 ## Build
 
-You need JDK 17 or later to build the plugin, create the site, and run `integration-test` (CI uses JDK 24); use the Maven wrapper (`./mvnw`). The plugin itself is compiled for Java 8 (`maven.compiler.release=8`).
+You need JDK 21 or later to build the plugin (google-java-format, run by Spotless, requires it), create the site, and run `integration-test` (CI uses JDK 24); use the Maven wrapper (`./mvnw`). The plugin itself is compiled for Java 8 (`maven.compiler.release=8`).
 
 ## Commands
 
