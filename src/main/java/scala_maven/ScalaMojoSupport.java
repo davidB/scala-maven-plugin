@@ -157,17 +157,32 @@ public abstract class ScalaMojoSupport extends AbstractMojo {
   @Parameter(property = "addJavacArgs")
   protected String addJavacArgs;
 
-  /** The -source argument for the Java compiler (when using incremental compiler). */
+  /**
+   * The -source argument for the Java compiler (when using incremental compiler).
+   *
+   * <p>When not set here, defaults to the value maven-compiler-plugin uses: its {@code source}
+   * configuration, else the {@code maven.compiler.source} property.
+   */
   @Parameter(property = "maven.compiler.source")
   protected String source;
 
-  /** The -target argument for the Java compiler (when using incremental compiler). */
+  /**
+   * The -target argument for the Java compiler (when using incremental compiler), also used to
+   * derive the bytecode version option passed to scalac.
+   *
+   * <p>When not set here, defaults to the value maven-compiler-plugin uses: its {@code target}
+   * configuration, else the {@code maven.compiler.target} property.
+   */
   @Parameter(property = "maven.compiler.target")
   protected String target;
 
   /**
    * The --release argument for the Java compiler (when using incremental compiler), supported since
-   * Java9.
+   * Java9, also passed to scalac as {@code -release} / {@code -java-output-version}.
+   *
+   * <p>When not set here, defaults to the value maven-compiler-plugin uses: its {@code release}
+   * configuration, else the {@code maven.compiler.release} property, so that Java sources compiled
+   * by the incremental compiler get the same options as with maven-compiler-plugin.
    */
   @Parameter(property = "maven.compiler.release")
   protected String release;
@@ -685,6 +700,86 @@ public abstract class ScalaMojoSupport extends AbstractMojo {
     return options;
   }
 
+  private JavaVersionOptions javaVersionOptions;
+
+  /**
+   * The maven-compiler-plugin goal that compiles the same sources as this mojo, whose release /
+   * source / target this mojo uses unless configured otherwise.
+   */
+  protected String mavenCompilerPluginGoal() {
+    return "compile";
+  }
+
+  /**
+   * The release / source / target explicitly set in this plugin's configuration, as opposed to
+   * coming from the maven.compiler.* properties.
+   */
+  protected JavaVersionOptions explicitJavaVersionOptions() {
+    return new JavaVersionOptions(
+        explicitValue(release, "release"),
+        explicitValue(source, "source"),
+        explicitValue(target, "target"));
+  }
+
+  /**
+   * @return the value of a parameter bound to a maven.compiler.* property if it was explicitly
+   *     configured, i.e. differs from the property's value, null otherwise
+   */
+  protected final String explicitValue(String value, String parameter) {
+    return value == null
+            || value.equals(propertyValue(JavaVersionOptions.PROPERTY_PREFIX + parameter))
+        ? null
+        : value;
+  }
+
+  /** Resolves a property like Maven does for plugin parameters. */
+  private String propertyValue(String name) {
+    String value = null;
+    if (session != null) {
+      value = session.getUserProperties().getProperty(name);
+      if (value == null) {
+        value = session.getSystemProperties().getProperty(name);
+      }
+    }
+    if (value == null && project != null) {
+      value = project.getProperties().getProperty(name);
+    }
+    return value;
+  }
+
+  /**
+   * The release / source / target to compile scalac and Java sources with: the ones explicitly set
+   * in this plugin's configuration, completed with the ones maven-compiler-plugin uses (its
+   * configuration, else the maven.compiler.* properties), so that Java sources compiled by the
+   * incremental compiler get the same options as with maven-compiler-plugin (#823).
+   */
+  protected final JavaVersionOptions javaVersionOptions() {
+    if (javaVersionOptions == null) {
+      JavaVersionOptions explicit = explicitJavaVersionOptions();
+      JavaVersionOptions compilerPlugin =
+          JavaVersionOptions.usedByMavenCompilerPlugin(
+              project == null
+                  ? null
+                  : project.getPlugin(JavaVersionOptions.MAVEN_COMPILER_PLUGIN_KEY),
+              mavenCompilerPluginGoal(),
+              this::propertyValue);
+      List<String> conflicts = explicit.conflictsWith(compilerPlugin);
+      if (!conflicts.isEmpty()) {
+        getLog()
+            .warn(
+                "scala-maven-plugin and maven-compiler-plugin disagree on the Java version: "
+                    + String.join(", ", conflicts)
+                    + ". scala-maven-plugin uses its own configuration for scalac and for the Java"
+                    + " sources it compiles, which may then not be recompiled by"
+                    + " maven-compiler-plugin. Configure these options in a single place, e.g."
+                    + " with the maven.compiler.* properties.");
+      }
+      javaVersionOptions = explicit.orElse(compilerPlugin);
+      getLog().debug("Java version options: " + javaVersionOptions);
+    }
+    return javaVersionOptions;
+  }
+
   protected List<String> getScalacOptions() throws Exception {
     List<String> options = new ArrayList<>();
     if (args != null) Collections.addAll(options, args);
@@ -698,7 +793,10 @@ public abstract class ScalaMojoSupport extends AbstractMojo {
               "scalac arguments already define the bytecode version, not deriving one from"
                   + " maven.compiler.release/maven.compiler.target");
     } else {
-      options.addAll(computeBytecodeVersionOptions(target, release, findScalaVersion()));
+      JavaVersionOptions javaVersionOptions = javaVersionOptions();
+      options.addAll(
+          computeBytecodeVersionOptions(
+              javaVersionOptions.target, javaVersionOptions.release, findScalaVersion()));
     }
 
     return options;
@@ -743,17 +841,18 @@ public abstract class ScalaMojoSupport extends AbstractMojo {
     if (javacGenerateDebugSymbols) {
       options.add("-g");
     }
-    if (StringUtils.isNotEmpty(release)) {
+    JavaVersionOptions javaVersionOptions = javaVersionOptions();
+    if (javaVersionOptions.release != null) {
       options.add("--release");
-      options.add(release);
+      options.add(javaVersionOptions.release);
     } else {
-      if (StringUtils.isNotEmpty(target)) {
+      if (javaVersionOptions.target != null) {
         options.add("-target");
-        options.add(target);
+        options.add(javaVersionOptions.target);
       }
-      if (StringUtils.isNotEmpty(source)) {
+      if (javaVersionOptions.source != null) {
         options.add("-source");
-        options.add(source);
+        options.add(javaVersionOptions.source);
       }
     }
     if (encoding != null) {

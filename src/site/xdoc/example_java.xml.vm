@@ -38,6 +38,11 @@
   <name>Test for Java + Scala compilation</name>
   <description>Test for Java + Scala compilation</description>
 
+  <properties>
+    <!-- used by both maven-compiler-plugin and scala-maven-plugin -->
+    <maven.compiler.release>17</maven.compiler.release>
+  </properties>
+
   <dependencies>
     <dependency>
       <groupId>org.scala-lang</groupId>
@@ -57,11 +62,7 @@
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-compiler-plugin</artifactId>
-          <version>3.8.1</version>
-          <configuration>
-            <source>1.8</source>
-            <target>1.8</target>
-          </configuration>
+          <version>3.13.0</version>
         </plugin>
       </plugins>
     </pluginManagement>
@@ -90,10 +91,6 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
-        <configuration>
-          <source>1.8</source>
-          <target>1.8</target>
-        </configuration>
         <executions>
           <execution>
             <phase>compile</phase>
@@ -117,6 +114,29 @@ mvn test
 mvn package]]></source>
       </p>
 
+    </section>
+
+    <section name="Java version">
+      <p>
+        With the default incremental compiler, scala-maven-plugin compiles the Java sources too, so
+        that Scala and Java sources can depend on each other. maven-compiler-plugin then usually
+        finds these Java classes up to date and doesn't compile them again.
+      </p>
+      <p>
+        scala-maven-plugin uses the same <code>release</code>, <code>source</code> and
+        <code>target</code> as maven-compiler-plugin (and <code>testRelease</code>,
+        <code>testSource</code> and <code>testTarget</code> for tests): the ones of the
+        maven-compiler-plugin configuration, else the <code>maven.compiler.*</code> properties.
+        <code>release</code> and <code>target</code> are also used to derive the scalac bytecode
+        version option (<code>-release</code> / <code>-java-output-version</code>), unless
+        <code>args</code> already set one.
+      </p>
+      <p>
+        Setting these options in the scala-maven-plugin configuration overrides them for
+        scala-maven-plugin only, and a warning is logged if they differ from the
+        maven-compiler-plugin ones. Prefer the <code>maven.compiler.*</code> properties, which
+        both plugins read.
+      </p>
     </section>
 
   </body>
