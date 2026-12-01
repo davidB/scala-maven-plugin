@@ -5,8 +5,12 @@
 package scala_maven;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Parameter;
@@ -290,12 +294,21 @@ public abstract class ScalaCompilerSupport extends ScalaSourceMojoSupport {
       _outputDir = outputDir;
     }
 
-    long getLastSuccessfulTS() {
+    long getLastSuccessfulTS() throws IOException {
       long back = -1;
-      if (_lastCompileAtFile.exists() && _outputDir.exists() && _outputDir.list().length > 0) {
+      if (_lastCompileAtFile.exists() && containsClassFile(_outputDir)) {
         back = _lastCompileAtFile.lastModified();
       }
       return back;
+    }
+
+    private static boolean containsClassFile(File dir) throws IOException {
+      if (!dir.isDirectory()) {
+        return false;
+      }
+      try (Stream<Path> paths = Files.walk(dir.toPath())) {
+        return paths.anyMatch(p -> p.getFileName().toString().endsWith(".class"));
+      }
     }
 
     void setLastSuccessfulTS(long v) throws Exception {
