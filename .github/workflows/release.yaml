@@ -42,7 +42,7 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: "zulu"
-          java-version: "24"
+          java-version: "25"
           cache: maven
           server-id: central # matches publishingServerId of central-publishing-maven-plugin
           server-username-env-var: CENTRAL_USERNAME
