@@ -531,7 +531,10 @@
             <excludes>
               <exclude>src/main/java/scala_maven/ScalaCompilerLoader.java</exclude>
             </excludes>
-            <googleJavaFormat />
+            <!-- pinned so formatting doesn't depend on the JDK running the build; 2.x needs JDK 21+ -->
+            <googleJavaFormat>
+              <version>2.0.0</version>
+            </googleJavaFormat>
             <licenseHeader>
               <file>${project.basedir}/src/etc/header.txt</file>
             </licenseHeader>

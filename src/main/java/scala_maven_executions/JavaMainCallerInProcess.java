@@ -94,14 +94,13 @@ public class JavaMainCallerInProcess extends JavaMainCallerSupport {
   @Override
   public SpawnMonitor spawn(final boolean displayCmd) {
     final Thread t =
-        new Thread(
-            () -> {
-              try {
-                runInternal(displayCmd);
-              } catch (Exception e) {
-                // Ignore
-              }
-            });
+        new Thread(() -> {
+          try {
+            runInternal(displayCmd);
+          } catch (Exception e) {
+            // Ignore
+          }
+        });
     t.start();
     return t::isAlive;
   }

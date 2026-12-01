@@ -56,7 +56,10 @@
         <a href="example_java.html">Mixed Java/Scala Projects</a>.
       </p>
       <p>
-        Any javac arguments must be configured for the Scala Maven Plugin, rather
+        The Java version options (release, source and target) are taken from the
+        Maven Compiler Plugin configuration or the "maven.compiler.*" properties, see
+        <a href="example_java.html#Java_version">Java version</a>.
+        Any other javac arguments must be configured for the Scala Maven Plugin, rather
         than the Maven Compiler Plugin, and are configured with the "javacArgs"
         configuration option, similar to the "args" option for scalac options.
         For example:
