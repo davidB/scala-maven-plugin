@@ -18,6 +18,7 @@ import org.apache.maven.plugin.logging.Log;
 import sbt.internal.inc.*;
 import sbt.internal.inc.FileAnalysisStore;
 import sbt.internal.inc.ScalaInstance;
+import sbt.internal.inc.classpath.ClassLoaderCache;
 import sbt.util.Logger;
 import scala.Option;
 import scala.jdk.FunctionWrappers;
@@ -29,6 +30,7 @@ import xsbti.PathBasedFile;
 import xsbti.T2;
 import xsbti.VirtualFile;
 import xsbti.compile.*;
+import xsbti.compile.analysis.ReadStamps;
 
 public final class SbtIncrementalCompilers {
 
@@ -39,6 +41,13 @@ public final class SbtIncrementalCompilers {
   // still built fresh for every module in makeInProcess/makeForkedProcess.
   private static final Map<String, CompilerBridge> COMPILER_BRIDGE_CACHE =
       new ConcurrentHashMap<>();
+
+  // Library stamps, shared by all compilations of the reactor. Zinc hashes the content of every
+  // classpath entry, and its default stamper only lives for a single compilation, so each module
+  // would hash the same jars again. Stamps are recomputed when the last modified time changes. This
+  // is what sbt does, see sbt Defaults.timeWrappedStamper.
+  static final ReadStamps SHARED_STAMPER =
+      Stamps.timeWrapBinaryStamps(PlainVirtualFileConverter.converter());
 
   private static final class CompilerBridge {
     final File compilerBridgeJar;
@@ -307,13 +316,17 @@ public final class SbtIncrementalCompilers {
 
   static Compilers makeCompilers(
       ScalaInstance scalaInstance, File javaHome, File compilerBridgeJar) {
+    // Without a cache, AnalyzingCompiler loads the bridge classes again for every compilation, so
+    // they never get warmed up by the JIT.
+    ClassLoaderCache classLoaderCache =
+        new ClassLoaderCache(SbtIncrementalCompilers.class.getClassLoader());
     ScalaCompiler scalaCompiler =
         new AnalyzingCompiler(
             scalaInstance, // scalaInstance
             ZincCompilerUtil.constantBridgeProvider(scalaInstance, compilerBridgeJar), // provider
             ClasspathOptionsUtil.auto(), // classpathOptions
             new FunctionWrappers.FromJavaConsumer<>(noop -> {}), // onArgsHandler
-            Option.apply(null) // classLoaderCache
+            Option.apply(classLoaderCache) // classLoaderCache
             );
 
     return ZincUtil.compilers(

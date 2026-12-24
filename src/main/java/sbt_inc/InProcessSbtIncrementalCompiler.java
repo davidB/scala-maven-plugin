@@ -63,7 +63,7 @@ public final class InProcessSbtIncrementalCompiler implements SbtIncrementalComp
             compileOrder, // order
             Optional.empty(), // temporaryClassesDirectory
             Optional.empty(), // _converter
-            Optional.empty(), // _stamper
+            Optional.of(SbtIncrementalCompilers.SHARED_STAMPER), // _stamper
             Optional.empty() // _earlyOutput
             );
 
