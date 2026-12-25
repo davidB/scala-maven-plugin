@@ -44,8 +44,10 @@ public final class InProcessSbtIncrementalCompiler implements SbtIncrementalComp
       Collection<String> javacOptions) {
 
     // incremental compiler needs to add the output dir in the classpath for Java + Scala
-    Collection<File> fullClasspathElements = new ArrayList<>(classpathElements);
+    // it must come first, so that javac prefers the project's classes over the dependencies' ones
+    Collection<File> fullClasspathElements = new ArrayList<>();
     fullClasspathElements.add(classesDirectory);
+    fullClasspathElements.addAll(classpathElements);
 
     CompileOptions options =
         CompileOptions.of(
