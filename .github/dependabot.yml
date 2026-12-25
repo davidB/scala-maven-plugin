@@ -10,3 +10,8 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    groups:
+      # init and analyze must always run the same version
+      codeql-action:
+        patterns:
+          - "github/codeql-action/*"
