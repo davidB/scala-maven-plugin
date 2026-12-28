@@ -18,6 +18,8 @@ public interface ArtifactIds {
 
   String scalaDocArtifactId() throws Exception;
 
+  String scalaReplArtifactId() throws Exception;
+
   String compilerMainClassName(boolean useFsc) throws Exception;
 
   /** The concrete compiler driver class exposing an instance {@code process(String[])}. */

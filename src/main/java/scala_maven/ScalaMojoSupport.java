@@ -630,7 +630,7 @@ public abstract class ScalaMojoSupport extends AbstractMojo {
     return toolchainManager.getToolchainFromBuildContext("jdk", session);
   }
 
-  private String getToolClasspath() throws Exception {
+  protected Set<File> getToolClasspathFiles() throws Exception {
     Set<File> classpath = new TreeSet<>();
     addLibraryToClasspath(classpath);
     addCompilerToClasspath(classpath);
@@ -640,7 +640,11 @@ public abstract class ScalaMojoSupport extends AbstractMojo {
             artifact.groupId, artifact.artifactId, artifact.version, "", classpath, true);
       }
     }
-    return FileUtils.toMultiPath(classpath);
+    return classpath;
+  }
+
+  private String getToolClasspath() throws Exception {
+    return FileUtils.toMultiPath(getToolClasspathFiles());
   }
 
   private static String computeTargetOption(String target) {

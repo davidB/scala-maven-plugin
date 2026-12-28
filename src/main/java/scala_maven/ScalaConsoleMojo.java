@@ -6,15 +6,24 @@ package scala_maven;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import org.apache.maven.artifact.Artifact;
+import org.apache.maven.model.Dependency;
+import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.plugins.annotations.ResolutionScope;
+import org.codehaus.plexus.util.StringUtils;
 import scala_maven_dependency.Context;
 import scala_maven_executions.JavaMainCaller;
 import util.FileUtils;
+import util.JavaLocator;
 
 /** Run the Scala console with all the classes of the projects (dependencies and built) */
 @Mojo(
@@ -38,14 +47,25 @@ public class ScalaConsoleMojo extends ScalaMojoSupport {
    */
   private static final String SCALA_ORG_GROUP = "org.scala-lang";
 
+  /** Constant {@link String} for "org.jline", the group id for JLine 3/4 used by Scala 3. */
+  private static final String ORG_JLINE_GROUP = "org.jline";
+
   // Instance Members //
 
-  /** The console to run. */
-  @Parameter(
-      property = "mainConsole",
-      defaultValue = "scala.tools.nsc.MainGenericRunner",
-      required = true)
+  /**
+   * The console to run. When unset, defaults to {@code scala.tools.nsc.MainGenericRunner} for Scala
+   * 2 and {@code dotty.tools.repl.Main} for Scala 3.
+   */
+  @Parameter(property = "mainConsole")
   private String mainConsole;
+
+  /**
+   * Optional JLine version override for Scala 3 console execution. When unset, any {@code
+   * org.jline} dependency declared in the project POM (or its dependencyManagement) is preferred,
+   * falling back to the JLine version resolved transitively by the Scala 3 compiler/REPL.
+   */
+  @Parameter(property = "console.jlineVersion")
+  private String jlineVersion;
 
   /** Add the test classpath (include classes from test directory), to the console's classpath ? */
   @Parameter(
@@ -71,10 +91,14 @@ public class ScalaConsoleMojo extends ScalaMojoSupport {
   @Override
   protected void doExecute() throws Exception {
     Context sc = findScalaContext();
-    // Force no forking
+    final VersionNumber scalaVersion = sc.version();
+    if (scalaVersion.major == 3 && super.fork) {
+      runScala3ConsoleForked(sc, scalaVersion);
+      return;
+    }
+
+    // Force no forking (retained for Scala 2 and explicit fork=false)
     final JavaMainCaller jcmd = super.getScalaCommand(false, sc.consoleMainClassName(mainConsole));
-    // Determine Scala Version
-    final VersionNumber scalaVersion = super.findScalaContext().version();
     final Set<File> classpath = this.setupClassPathForConsole(scalaVersion);
 
     // Log if we are violating the user settings.
@@ -88,15 +112,85 @@ public class ScalaConsoleMojo extends ScalaMojoSupport {
     final String classpathStr = FileUtils.toMultiPath(classpath);
 
     // Setup the JavaMainCaller
-    jcmd.addArgs(super.args);
-    jcmd.addOption("-cp", classpathStr);
-    super.addCompilerPluginOptions(jcmd);
+    if (scalaVersion.major == 3) {
+      // getScalaCommand already populated args and compiler plugins via populateArgs
+      jcmd.addOption("-cp", classpathStr);
+    } else {
+      jcmd.addArgs(super.args);
+      jcmd.addOption("-cp", classpathStr);
+      super.addCompilerPluginOptions(jcmd);
+    }
 
     // Check for Java Rebel
     this.handleJavaRebel(jcmd);
 
     // Run
     jcmd.run(super.displayCmd);
+  }
+
+  /**
+   * Launches the Scala 3 console in a forked JVM with inherited standard I/O so the child process
+   * owns the terminal and handles its own {@code :quit}/exit lifecycle.
+   */
+  private void runScala3ConsoleForked(final Context sc, final VersionNumber scalaVersion)
+      throws Exception {
+    List<String> cmd = buildScala3ForkedCommand(sc, scalaVersion);
+    if (super.displayCmd) {
+      getLog().info("cmd: " + String.join(" ", cmd));
+    } else if (getLog().isDebugEnabled()) {
+      getLog().debug("cmd: " + String.join(" ", cmd));
+    }
+    Process process = new ProcessBuilder(cmd).inheritIO().start();
+    int exitCode = process.waitFor();
+    if (exitCode != 0) {
+      throw new MojoFailureException("command line returned non-zero value:" + exitCode);
+    }
+  }
+
+  // visible for tests
+  List<String> buildScala3ForkedCommand(final Context sc, final VersionNumber scalaVersion)
+      throws Exception {
+    List<String> cmd = new ArrayList<>();
+    cmd.add(JavaLocator.findExecutableFromToolchain(getToolchain()).getPath());
+    if (jvmArgs != null) {
+      for (String jvmArg : jvmArgs) {
+        if (StringUtils.isNotEmpty(jvmArg)) {
+          cmd.add(jvmArg);
+        }
+      }
+    }
+    if (this.javaRebelPath != null) {
+      final String canonicalJavaRebelPath = this.javaRebelPath.getCanonicalPath();
+      if (this.javaRebelPath.exists()) {
+        cmd.add("-noverify");
+        cmd.add(String.format("-javaagent:%s", canonicalJavaRebelPath));
+      } else {
+        super.getLog().warn(String.format("javaRevelPath '%s' not found", canonicalJavaRebelPath));
+      }
+    }
+    cmd.add("-classpath");
+    cmd.add(FileUtils.toMultiPath(getToolClasspathFiles()));
+    cmd.add(sc.consoleMainClassName(mainConsole));
+    cmd.addAll(getScalacOptions());
+    cmd.add("-cp");
+    cmd.add(FileUtils.toMultiPath(setupClassPathForConsole(scalaVersion)));
+    return cmd;
+  }
+
+  @Override
+  protected Set<File> getToolClasspathFiles() throws Exception {
+    Context sc = findScalaContext();
+    if (sc.version().major < 3) {
+      return super.getToolClasspathFiles();
+    }
+    Set<File> classpath = resolveScala3ToolClasspath(sc);
+    if (dependencies != null) {
+      for (BasicArtifact artifact : dependencies) {
+        addToClasspath(
+            artifact.groupId, artifact.artifactId, artifact.version, "", classpath, true);
+      }
+    }
+    return classpath;
   }
 
   // Private Methods //
@@ -132,10 +226,186 @@ public class ScalaConsoleMojo extends ScalaMojoSupport {
   private Set<File> setupClassPathForConsole(final VersionNumber scalaVersion) throws Exception {
     final Set<File> classpath = new TreeSet<File>();
 
+    if (scalaVersion.major == 3) {
+      classpath.addAll(this.resolveScala3ToolClasspath(findScalaContext()));
+      this.addProjectOutputClasspaths(classpath);
+      return classpath;
+    }
+
     classpath.addAll(this.setupProjectClasspaths());
     classpath.addAll(this.setupConsoleClasspaths(scalaVersion));
 
     return classpath;
+  }
+
+  private void addProjectOutputClasspaths(final Set<File> classpath) throws Exception {
+    if (this.useTestClasspath) {
+      for (String s : super.project.getTestClasspathElements()) {
+        classpath.add(new File(s));
+      }
+    }
+
+    if (this.useRuntimeClasspath) {
+      for (String s : super.project.getRuntimeClasspathElements()) {
+        classpath.add(new File(s));
+      }
+    }
+  }
+
+  /**
+   * Builds the Scala 3 tool classpath (library + compiler + scala3-repl for 3.8+), applying any
+   * explicit {@code jlineVersion} or POM {@code org.jline} override cleanly without leaving
+   * conflicting transitive JLine jars on the classpath.
+   */
+  // visible for tests
+  Set<File> resolveScala3ToolClasspath(final Context sc) throws Exception {
+    Set<Artifact> scalaArtifacts = new LinkedHashSet<>();
+    scalaArtifacts.addAll(sc.findLibraryAndDependencies());
+    scalaArtifacts.addAll(sc.findCompilerAndDependencies());
+    scalaArtifacts.addAll(sc.findReplAndDependencies());
+
+    List<Dependency> pomJLineDeps = findJLineDependenciesFromPom();
+    List<BasicArtifact> jLineOverrides =
+        computeScala3JLineOverrides(scalaArtifacts, jlineVersion, pomJLineDeps);
+
+    Set<File> classpath = new TreeSet<>();
+    boolean replaceTransitiveJLine = !jLineOverrides.isEmpty();
+    boolean hasTransitiveJLine = false;
+    for (Artifact artifact : scalaArtifacts) {
+      if (isModernJLineArtifact(artifact)) {
+        hasTransitiveJLine = true;
+        if (replaceTransitiveJLine) {
+          continue;
+        }
+      }
+      classpath.add(artifact.getFile());
+    }
+
+    if (replaceTransitiveJLine) {
+      for (BasicArtifact jLine : jLineOverrides) {
+        addToClasspath(jLine.groupId, jLine.artifactId, jLine.version, "", classpath, true);
+      }
+    } else if (!hasTransitiveJLine) {
+      Artifact fallback = fallbackJLine(sc.version());
+      addToClasspath(
+          fallback.getGroupId(),
+          fallback.getArtifactId(),
+          fallback.getVersion(),
+          fallback.getClassifier(),
+          classpath,
+          true);
+    }
+
+    return classpath;
+  }
+
+  // visible for tests
+  static boolean isModernJLineArtifact(final Artifact artifact) {
+    return artifact != null && ORG_JLINE_GROUP.equals(artifact.getGroupId());
+  }
+
+  /**
+   * Finds {@code org.jline} dependencies declared in the project POM ({@code <dependencies>} first,
+   * then {@code <dependencyManagement>}).
+   */
+  // visible for tests
+  List<Dependency> findJLineDependenciesFromPom() {
+    Map<String, Dependency> byArtifactId = new LinkedHashMap<>();
+    if (project != null) {
+      collectJLineDependenciesFromPom(project.getDependencies(), byArtifactId);
+      if (project.getDependencyManagement() != null) {
+        collectJLineDependenciesFromPom(
+            project.getDependencyManagement().getDependencies(), byArtifactId);
+      }
+    }
+    return new ArrayList<>(byArtifactId.values());
+  }
+
+  private static void collectJLineDependenciesFromPom(
+      List<Dependency> deps, Map<String, Dependency> byArtifactId) {
+    if (deps == null) {
+      return;
+    }
+    for (Dependency dep : deps) {
+      if (ORG_JLINE_GROUP.equals(dep.getGroupId())
+          && StringUtils.isNotEmpty(dep.getArtifactId())
+          && StringUtils.isNotEmpty(dep.getVersion())) {
+        byArtifactId.putIfAbsent(dep.getArtifactId(), dep);
+      }
+    }
+  }
+
+  /**
+   * Computes JLine artifact overrides for Scala 3 when {@code jlineVersion} or POM {@code
+   * org.jline} dependencies are specified. Returns an empty list when transitive JLine artifacts
+   * from the Scala 3 compiler/REPL should be used as-is.
+   */
+  // visible for tests
+  static List<BasicArtifact> computeScala3JLineOverrides(
+      final Set<Artifact> transitiveArtifacts,
+      final String explicitJLineVersion,
+      final List<Dependency> pomJLineDeps) {
+    List<BasicArtifact> overrides = new ArrayList<>();
+    String trimmedExplicit =
+        StringUtils.isNotEmpty(explicitJLineVersion) ? explicitJLineVersion.trim() : null;
+
+    List<String> transitiveJLineArtifactIds = new ArrayList<>();
+    for (Artifact artifact : transitiveArtifacts) {
+      if (isModernJLineArtifact(artifact)
+          && !transitiveJLineArtifactIds.contains(artifact.getArtifactId())) {
+        transitiveJLineArtifactIds.add(artifact.getArtifactId());
+      }
+    }
+
+    if (trimmedExplicit != null) {
+      if (transitiveJLineArtifactIds.isEmpty()) {
+        overrides.add(basicArtifact(ORG_JLINE_GROUP, JLINE, trimmedExplicit));
+      } else {
+        for (String artifactId : transitiveJLineArtifactIds) {
+          overrides.add(basicArtifact(ORG_JLINE_GROUP, artifactId, trimmedExplicit));
+        }
+      }
+      return overrides;
+    }
+
+    if (pomJLineDeps == null || pomJLineDeps.isEmpty()) {
+      return overrides;
+    }
+
+    Map<String, String> pomVersionsByArtifactId = new LinkedHashMap<>();
+    String defaultPomVersion = null;
+    for (Dependency dep : pomJLineDeps) {
+      pomVersionsByArtifactId.putIfAbsent(dep.getArtifactId(), dep.getVersion());
+      if (defaultPomVersion == null) {
+        defaultPomVersion = dep.getVersion();
+      }
+    }
+
+    if (pomVersionsByArtifactId.containsKey(JLINE)) {
+      overrides.add(basicArtifact(ORG_JLINE_GROUP, JLINE, pomVersionsByArtifactId.get(JLINE)));
+      return overrides;
+    }
+
+    Set<String> resolvedArtifactIds = new LinkedHashSet<>();
+    for (String artifactId : transitiveJLineArtifactIds) {
+      String version = pomVersionsByArtifactId.getOrDefault(artifactId, defaultPomVersion);
+      overrides.add(basicArtifact(ORG_JLINE_GROUP, artifactId, version));
+      resolvedArtifactIds.add(artifactId);
+    }
+    for (Map.Entry<String, String> entry : pomVersionsByArtifactId.entrySet()) {
+      if (resolvedArtifactIds.add(entry.getKey())) {
+        overrides.add(basicArtifact(ORG_JLINE_GROUP, entry.getKey(), entry.getValue()));
+      }
+    }
+    return overrides;
+  }
+
+  private static BasicArtifact basicArtifact(String groupId, String artifactId, String version) {
+    BasicArtifact artifact = new BasicArtifact();
+    artifact.groupId = groupId;
+    artifact.artifactId = artifactId;
+    artifact.version = version;
+    return artifact;
   }
 
   /**
