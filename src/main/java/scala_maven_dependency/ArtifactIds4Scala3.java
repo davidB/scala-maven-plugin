@@ -12,6 +12,8 @@ public class ArtifactIds4Scala3 implements ArtifactIds {
   protected static final String SCALA_LIBRARY_ARTIFACTID = "scala3-library";
   protected static final String SCALA_COMPILER_ARTIFACTID = "scala3-compiler";
   protected static final String SCALA_DOC_ARTIFACTID = "scaladoc";
+  protected static final String SCALA_REPL_ARTIFACTID = "scala3-repl";
+  private static final VersionNumber SCALA_3_8_0 = new VersionNumber("3.8.0");
   static final List<String> SCALA_DISTRO_ARTIFACTS =
       Arrays.asList(
           SCALA_LIBRARY_ARTIFACTID, "scala3-swing", "scala3-dbc", SCALA_COMPILER_ARTIFACTID);
@@ -53,6 +55,13 @@ public class ArtifactIds4Scala3 implements ArtifactIds {
   @Override
   public String scalaDocArtifactId() throws Exception {
     return getScala3ArtifactId(SCALA_DOC_ARTIFACTID);
+  }
+
+  @Override
+  public String scalaReplArtifactId() throws Exception {
+    return scalaVersion.compareTo(SCALA_3_8_0) >= 0
+        ? getScala3ArtifactId(SCALA_REPL_ARTIFACTID)
+        : null;
   }
 
   public String compilerMainClassName(boolean useFsc) throws Exception {

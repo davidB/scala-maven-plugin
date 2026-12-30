@@ -75,6 +75,22 @@ public class Context4ScalaHome extends ContextBase implements Context {
     d.add(new LocalFileArtifact("local", scalaDocArtifactId, scalaVersion.toString(), f));
     return d;
   }
+
+  @Override
+  public Set<Artifact> findReplAndDependencies() throws Exception {
+    String scalaReplArtifactId = aids.scalaReplArtifactId();
+    if (scalaReplArtifactId == null) {
+      return Collections.emptySet();
+    }
+    File lib = new File(scalaHome, "lib");
+    File f = new File(lib, scalaReplArtifactId + ".jar");
+    if (!f.exists()) {
+      return Collections.emptySet();
+    }
+    Set<Artifact> d = new TreeSet<>();
+    d.add(new LocalFileArtifact("local", scalaReplArtifactId, scalaVersion.toString(), f));
+    return d;
+  }
 }
 
 class LocalFileArtifact implements Artifact {

@@ -21,6 +21,8 @@ public interface Context {
 
   Set<Artifact> findScalaDocAndDependencies() throws Exception;
 
+  Set<Artifact> findReplAndDependencies() throws Exception;
+
   String compilerMainClassName(String override, boolean useFsc) throws Exception;
 
   String compilerDriverClassName() throws Exception;

@@ -59,6 +59,15 @@ public class Context4ScalaRemote extends ContextBase implements Context {
     return scaladocAndDependencies;
   }
 
+  @Override
+  public Set<Artifact> findReplAndDependencies() throws Exception {
+    if (aids.scalaReplArtifactId() != null) {
+      return mavenArtifactResolver.getJarAndDependencies(
+          scalaOrganization, aids.scalaReplArtifactId(), scalaVersion.toString(), null);
+    }
+    return Collections.emptySet();
+  }
+
   private static final String JACKSON3_GROUP_ID = "tools.jackson.core";
   private static final String JACKSON_DATABIND_ARTIFACT_ID = "jackson-databind";
   private static final String JACKSON_ANNOTATIONS_GROUP_ID = "com.fasterxml.jackson.core";

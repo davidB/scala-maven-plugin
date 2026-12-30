@@ -39,6 +39,11 @@ public class ArtifactIds4Scala2 implements ArtifactIds {
     return null;
   }
 
+  @Override
+  public String scalaReplArtifactId() throws Exception {
+    return null;
+  }
+
   public String compilerMainClassName(boolean useFsc) throws Exception {
     return useFsc ? "scala.tools.nsc.CompileClient" : "scala.tools.nsc.Main";
   }
